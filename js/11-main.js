@@ -61,7 +61,7 @@ const showMusic = () => { musicBtn.setAttribute('aria-pressed', String(musicOn))
 showMusic();
 musicBtn.addEventListener('click', () => { setMusic(!musicOn); showMusic(); });
 window.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat) return;
+  if (e.code !== 'Space' || e.repeat || menuOpen()) return;
   const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.tagName === 'TEXTAREA')) return;
   e.preventDefault(); act(slots[0]);
 });

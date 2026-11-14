@@ -14,6 +14,9 @@
 <body>
 <div class="app">
   <header class="top">
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Menu" aria-haspopup="dialog" aria-controls="menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+    </button>
     <div class="brand">
       <svg class="logo" viewBox="0 0 44 44" aria-hidden="true">
         <defs>
@@ -88,6 +91,20 @@
     </section>
   </main>
 </div>
+<!-- Menu drawer: My bets, How to play, Game rules, Provably fair, Game limits (built by 12-menu.js). -->
+<div class="menu-scrim" id="menuScrim" hidden></div>
+<aside class="menu" id="menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
+  <div class="menu-head">
+    <button class="menu-ic" id="menuBack" type="button" aria-label="Back to menu" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <h2 id="menuTitle">Menu</h2>
+    <button class="menu-ic" id="menuClose" type="button" aria-label="Close menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="menu-body" id="menuBody"></div>
+</aside>
 <div class="sr" aria-live="polite" id="live"></div>
 
 <!-- SignalR client for the GameEngineAPI live crash hub. -->
@@ -105,5 +122,6 @@
 <script src="js/09-game.js"></script>
 <script src="js/10-audio.js"></script>
 <script src="js/11-main.js"></script>
+<script src="js/12-menu.js"></script>
 </body>
 </html>

@@ -15,7 +15,11 @@
 
 const GAME_ID = 'flying-fish-catcher';
 const IS_DEV = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
-const API_BASE = (new URLSearchParams(location.search).get('api') || window.GAME_API_URL || 'http://localhost:5003').replace(/\/$/, '');
+// Where the GameEngineAPI lives: ?api= or window.GAME_API_URL override it. Local runs use the
+// API on localhost:5003; the deployed game (flyingfishcatcher.easygamesdemo.co.za) uses the
+// shared demo API, the same one the other games use.
+const PROD_API = 'https://demogameapi.easygamesdemo.co.za';
+const API_BASE = (new URLSearchParams(location.search).get('api') || window.GAME_API_URL || (IS_DEV ? 'http://localhost:5003' : PROD_API)).replace(/\/$/, '');
 
 class LiveCrashClient {
   constructor(gameId) {
@@ -85,6 +89,8 @@ class LiveCrashClient {
   cashOut(slot) { return this.call('CashOut', slot); }
   /** → number */
   getBalance() { return this.call('GetBalance'); }
+  /** The player's latest bets in this game, from the server's wallet ledger (they outlive a reload). */
+  getMyBets() { return this.call('GetMyBets'); }
 
   async call(method, ...args) {
     if (!this.conn || this.conn.state !== signalR.HubConnectionState.Connected) throw new Error("Can't reach the game server.");

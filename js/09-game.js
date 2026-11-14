@@ -58,6 +58,7 @@ function crash(addToHistory) {
 function applyRound(r, fromEvent) {
   const newRound = r.id !== game.round;
   game.round = r.id; live.status = r.status;
+  if (r.serverSeedHash) { live.seedHash = r.serverSeedHash; live.nonce = r.nonce; }
   if (r.status === 'BETTING') {
     live.phaseEndsLocal = live.client.toLocal(r.phaseEndsAt);
     if (game.phase !== 'waiting' || newRound) toWaiting();
@@ -72,6 +73,7 @@ function applyRound(r, fromEvent) {
 /** The whole state: on connect, and again after a reconnect. */
 function applySnapshot(s) {
   live.config = s.config; RATE = s.config.growthRate; WAIT = s.config.bettingMs / 1000;
+  live.fairness = s.state.fairness || null;
   if (s.balance != null) bal = Number(s.balance);
   crashHistory = (s.state.history || []).map((h) => Number(h.crashPoint));
   applyRound(s.state.round, false);
