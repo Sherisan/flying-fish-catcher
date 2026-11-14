@@ -228,3 +228,19 @@ setInterval(() => {
   if (menuBody.innerHTML === html) return;
   const y = menuBody.scrollTop; menuBody.innerHTML = html; menuBody.scrollTop = y;
 }, 2000);
+
+/* ---- scroll fades: fade an edge only when there's more content past it ---- */
+function updateFade(el, topToo) {
+  const more = el.scrollHeight - el.clientHeight > 2;
+  const f = [];
+  if (more && topToo && el.scrollTop > 2) f.push('top');
+  if (more && el.scrollTop + el.clientHeight < el.scrollHeight - 2) f.push('bottom');
+  const v = f.join(' ');
+  if ((el.getAttribute('data-fade') || '') !== v) { if (v) el.setAttribute('data-fade', v); else el.removeAttribute('data-fade'); }
+}
+for (const el of [menuBody, ...document.querySelectorAll('.pane')]) {
+  const top = el === menuBody; // the bets lists keep their sticky column headers, so they only fade at the bottom
+  el.addEventListener('scroll', () => updateFade(el, top), { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(() => updateFade(el, top)).observe(el);
+  if (window.MutationObserver) new MutationObserver(() => updateFade(el, top)).observe(el, { childList: true, subtree: true });
+}

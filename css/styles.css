@@ -353,3 +353,102 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;padding:1px 6px;border-ra
 .m-waves{position:absolute;left:0;right:0;bottom:0;width:100%;height:38px;display:block}
 @media (max-height:640px){ .m-hero{padding:12px} .m-chips{margin-top:6px} .menu-list button{padding:9px 12px 9px 10px} .menu-list .mi{width:38px;height:38px} .mt small{display:none} }/* never squeeze the menu's cards: the drawer scrolls instead */
 .m-home>*{flex-shrink:0}
+
+/* ---- Lobby frames: wide but short windows (laptops, the casino's game frame) -------------- */
+@media (min-width:701px) and (max-height:760px){
+  .top{padding:6px 12px;gap:12px}
+  .logo{width:34px;height:34px}
+  .word span{font-size:9px}
+  .word b{font-size:21px}
+  .pill{font-size:12px;padding:3px 9px}
+  .wallet{padding:3px 12px 3px 6px;gap:8px}
+  .wallet svg{width:24px;height:24px}
+  .wallet span{font-size:9px}
+  .wallet strong{font-size:17px}
+  .menu-btn{width:36px;height:36px}
+  .menu-btn svg{width:18px;height:18px}
+  .slots{padding:6px 8px 8px;gap:8px}
+  .slot{padding:6px 10px 6px;gap:6px}
+  .slot-body{gap:8px;align-items:stretch}
+  .stepper input{height:32px}
+  .quick{margin-top:5px}
+  .quick button{height:24px}
+  .action{min-height:0;height:100%;font-size:19px}
+  .msg:empty{display:none}
+}
+/* each slip's top row stays on one line: the switches and the cash-out box tighten up instead of wrapping */
+@media (min-width:701px){
+  .slot-head{flex-wrap:nowrap;gap:10px;white-space:nowrap;min-width:0}
+  .auto-grp{gap:6px;min-width:0}
+}
+@media (min-width:701px) and (max-width:1100px){
+  .slot-head{font-size:11.5px;gap:8px}
+  .slot-name{font-size:14px}
+  .sw{gap:5px}
+  .sw i{width:26px;height:16px}
+  .sw i::after{width:12px;height:12px}
+  .sw input:checked+i::after{transform:translateX(10px)}
+  .auto-at input{width:52px;height:26px;font-size:13px;padding:0 6px}
+}
+
+/* ---- Scrolling: thin scrollbars in the game's colours, soft fade at the edges ----------------- */
+.pane,.menu-body,.layout__side,.side{scrollbar-width:thin;scrollbar-color:rgba(216,180,111,.45) transparent;overscroll-behavior:contain;scroll-behavior:smooth}
+.pane::-webkit-scrollbar,.menu-body::-webkit-scrollbar{width:8px}
+.pane::-webkit-scrollbar-track,.menu-body::-webkit-scrollbar-track{background:transparent}
+.pane::-webkit-scrollbar-thumb,.menu-body::-webkit-scrollbar-thumb{background:rgba(216,180,111,.4);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+.pane::-webkit-scrollbar-thumb:hover,.menu-body::-webkit-scrollbar-thumb:hover{background-color:rgba(216,180,111,.7)}
+.pane::-webkit-scrollbar-button,.menu-body::-webkit-scrollbar-button{display:none}
+/* fade the edge only where there's more to scroll to (js/12-menu.js sets data-fade) */
+[data-fade~=top]{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 28px);mask-image:linear-gradient(180deg,transparent 0,#000 28px)}
+[data-fade~=bottom]{-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 36px);mask-image:linear-gradient(0deg,transparent 0,#000 36px)}
+[data-fade="top bottom"]{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 calc(100% - 36px),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 28px,#000 calc(100% - 36px),transparent 100%)}@media (min-width:701px) and (max-height:760px){ .hud{top:50px} }
+
+/* ---- Desktop and laptop: multiplier block at the top of the sea; corner buttons as a left icon column ---- */
+@media (min-width:701px){
+  .hud{top:10px}
+  .corner{flex-direction:column;align-items:flex-start;right:auto;gap:6px}
+  .corner .chip .lbl{display:none}
+  .corner .chip{height:34px;padding:0 10px;justify-content:center}
+}
+
+/* ---- Mini mode: small frames such as the casino's floating mini player (about 420x250) ---------- */
+@media (max-height:420px) and (max-width:760px){
+  .top{padding:4px 8px;gap:8px;flex-wrap:nowrap}
+  .history{display:none}
+  .brand{margin-right:auto;gap:6px}
+  .logo{width:26px;height:26px}
+  .word span{font-size:7px;letter-spacing:.28em}
+  .word b{font-size:17px}
+  .wallet{padding:2px 10px 2px 4px;gap:6px;margin-left:0}
+  .wallet svg{width:20px;height:20px}
+  .wallet span{display:none}
+  .wallet strong{font-size:14px}
+  .menu-btn{width:30px;height:30px}
+  .menu-btn svg{width:16px;height:16px}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .side{display:none !important}
+  .game{grid-template-rows:minmax(0,1fr) auto}
+  .sea{height:auto;min-height:0}
+  .slots{grid-template-columns:minmax(0,1fr);padding:5px 6px;gap:0}
+  #slotB{display:none}
+  .slot{padding:5px 6px;gap:0;border-radius:10px}
+  .slot-head,.quick,.slot .msg{display:none}
+  .slot-body{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:6px;align-items:stretch}
+  .stepper{grid-template-columns:30px minmax(0,1fr) 30px;gap:4px}
+  .stepper input{height:34px;font-size:16px}
+  .action{min-height:34px;height:34px;flex-direction:row;gap:8px;font-size:15px;border-radius:9px}
+  .action small{font-size:11px}
+  .corner{left:6px;top:6px;flex-direction:row;gap:5px;right:auto}
+  .corner .chip{height:26px;padding:0 8px}
+  .corner .chip .lbl{display:none}
+  .corner .chip svg{width:14px;height:14px}
+  #musicBtn,#skyBtn,.corner>div.chip{display:none}
+  .hud{top:6px;gap:0}
+  .tag{font-size:7.5px;letter-spacing:.18em}
+  .mult{font-size:30px}
+  .status{font-size:10px;min-height:12px}
+  .bar{margin-top:3px;height:3px;width:min(150px,50%)}
+  .banner,.feed{display:none}
+  .toast{bottom:6px}
+  .toast span{font-size:12px;padding:5px 10px}
+}
