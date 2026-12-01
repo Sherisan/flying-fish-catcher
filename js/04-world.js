@@ -336,60 +336,184 @@ function updateCritters(dt) {
   if (crab.x > W * 0.55) crab.vx = -Math.abs(crab.vx); if (crab.x < W * 0.05) crab.vx = Math.abs(crab.vx);
   crab.vx = lerp(crab.vx, Math.sign(crab.vx) * 14, dt * 0.6);
 }
+const MAX_SHARKS = 4; // never more than this many sharks in the water at once
 function spawnShark() {
+  if (sharks.length >= MAX_SHARKS) return; // fleeing sharks still count until they're gone
   const dir = Math.random() < 0.5 ? 1 : -1, by = lerp(waterY + 70 * FS, deepY + 10 * FS, Math.random());
-  sharks.push({ kind: Math.random() < 0.4 ? 'tiger' : 'shark', x: dir > 0 ? -240 * FS : W + 240 * FS, by, y: by, vx: dir * rand(70, 110) * FS, vy: 0, s: rand(38, 46) * FS, state: 'patrol', ph: rand(0, TAU), wig: rand(0, TAU), chomp: 0, gape: 0, alpha: 1 });
+  sharks.push({ kind: Math.random() < 0.4 ? 'tiger' : 'shark', x: dir > 0 ? -260 * FS : W + 260 * FS, by, y: by, vx: dir * rand(70, 110) * FS, vy: 0, s: rand(43, 52) * FS, state: 'patrol', ph: rand(0, TAU), wig: rand(0, TAU), chomp: 0, gape: 0, alpha: 1, thrash: 0 });
+}
+/*
+ * A shark attack, in four beats:
+ *   stalk  - races up from the deep behind and below its prey, bubbles trailing, fin slicing the surface at the end
+ *   lunge  - explodes out of the water at an angle, jaws wide, homing in on the fish all the way
+ *   snap   - bites with its eyes rolled white and thrashes its head, the fish in its jaws
+ *   dive   - smashes back in nose first and drives down into the deep
+ * Its prey is a leaping fish, or one Hank is reeling in on his harpoon (the shark rips it off the line).
+ * Every attack is a bite the game server scored, so each one lands.
+ */
+const SHARK_SWIM = 720; // px/s (x FS) a shark covers while stalking
+/** Where a fish will be in tau seconds: on its leap, or along Hank's line as he reels it in. */
+function fishAhead(f, tau) {
+  if (arrow && arrow.fish === f && arrow.state === 'reel') {
+    const m = muzzle(34), p = Math.min(0.78, arrow.p + tau / 1.15), q = p / 0.78, e = q * q * (3 - 2 * q);
+    return { x: lerp(arrow.sx, m.x, e), y: lerp(arrow.sy, m.y, e) + Math.sin(Math.PI * q) * 26 * S };
+  }
+  return predict(f, tau);
+}
+const isPrey = (f) => !!f && fishes.indexOf(f) >= 0 && ((f.state === 'jump' && f.air) || (f.state === 'caught' && arrow && arrow.fish === f && arrow.state === 'reel'));
+function huntTarget() {
+  // a fish on Hank's line, still well out from the boat, is the juiciest prey
+  if (arrow && arrow.state === 'reel' && arrow.fish && arrow.p < 0.16 && !arrow.fish.sharked && arrow.fish.x < boat.x - 330 * S && Math.random() < 0.55) return arrow.fish;
+  for (const f of fishes) if (f.state === 'jump' && f.air && !f.claimed && !f.sharked && f.vy < -60 * FS && f.x < boat.x - 280 * S && f.x > 50 * FS) return f;
+  return null;
 }
 function sharkLunge() {
-  let best = null;
-  for (const f of fishes) if (f.state === 'jump' && f.air && !f.claimed && f.vy < -120 * FS && f.x < boat.x - 300 * S && f.x > 40 * FS) { best = f; break; }
-  if (!best) return false;
-  const tUp = -best.vy / GRAV, apexY = best.y - (best.vy * best.vy) / (2 * GRAV), ax = best.x + best.vx * tUp, startY = waterY + 150 * FS;
-  const v = Math.sqrt(2 * GRAV * Math.min(waterY - H * 0.2, Math.max(H * 0.2, waterY - apexY + 20 * FS))), tt = (startY - waterY) / v + v / GRAV;
-  best.claimed = true;
-  sharks.push({ kind: Math.random() < 0.4 ? 'tiger' : 'shark', gape: 0, x: ax - best.vx * 0.15, y: startY, vx: best.vx * 0.4, vy: -v, s: rand(40, 48) * FS, state: 'lunge', air: false, delay: Math.max(0, tUp - tt), wig: rand(0, TAU), chomp: 0, alpha: 1, target: best });
+  const prey = huntTarget(); if (!prey) return false;
+  const onLine = prey.state === 'caught';
+  const dir = onLine ? (Math.random() < 0.5 ? 1 : -1) : (prey.vx >= 0 ? 1 : -1);
+  // the hunter: a shark already behind the prey; else, below the limit, a new one from the deep; else the nearest in the water
+  let sh = sharks.find((k) => k.state === 'patrol' && (k.x - prey.x) * dir < 0 && Math.abs(k.x - prey.x) < W * 0.4 && k.x > -60 * FS && k.x < W + 60 * FS);
+  if (!sh && sharks.length >= MAX_SHARKS) sh = sharks.filter((k) => k.state === 'patrol').sort((a, b) => Math.abs(a.x - prey.x) - Math.abs(b.x - prey.x))[0];
+  if (!sh && sharks.length >= MAX_SHARKS) return false;
+  const fresh = !sh;
+  if (fresh) sh = { kind: Math.random() < 0.4 ? 'tiger' : 'shark', s: rand(47, 56) * FS, wig: rand(0, TAU), chomp: 0, gape: 0, alpha: 0, ph: 0 };
+  // time it: hit a leaper just before the top of its leap, a hooked fish while it's still far out
+  let stalkT = onLine ? 0.3 : clamp(Math.max(0, -prey.vy / GRAV) - 0.42, 0.3, 0.62), P = fishAhead(prey, stalkT + 0.34), lx = 0, ly = 0;
+  const place = () => { lx = clamp(P.x - dir * rand(120, 190) * FS, 20 * FS, W - 20 * FS); ly = waterY + rand(40, 60) * FS; };
+  place();
+  if (fresh) { sh.x = lx - dir * rand(170, 240) * FS; sh.y = Math.min(deepY, waterY + rand(150, 210) * FS); }
+  else {
+    // a shark further away needs longer to get into position
+    const need = Math.hypot(lx - sh.x, ly - sh.y) / (SHARK_SWIM * FS);
+    if (need > stalkT) { if (onLine) return false; stalkT = Math.min(need, 1.1); P = fishAhead(prey, stalkT + 0.34); place(); }
+  }
+  if (P.y > waterY - 40 * FS || P.x < 30 * FS || P.x > boat.x - 200 * S) return false;
+  if (fresh) sharks.push(sh); else sh.alpha = 1;
+  prey.claimed = true; prey.sharked = true;
+  Object.assign(sh, { state: 'stalk', t: 0, T: stalkT, sx: sh.x, sy: sh.y, lx, ly, dir, target: prey, prey: null, air: false, vx: dir * 80 * FS, vy: 0, gape: 0, thrash: 0 });
   return true;
 }
+/** A shark with nothing left to hunt still has a bite to show: a fish breaks the surface right in front of it. */
+function baitFor(sh) {
+  const f = makeFish(pickKind(typeof game !== 'undefined' ? game.mult : 1), clamp(sh.x + sh.dir * rand(130, 190) * FS, 40 * FS, boat.x - 260 * S), waterY - 4 * FS);
+  f.air = true; f.vx = sh.dir * rand(60, 120) * FS; f.vy = -Math.sqrt(2 * GRAV * H * rand(0.16, 0.24)); f.claimed = true; f.sharked = true;
+  fishes.push(f); splash(f.x, surf(f.x), 8, 0.8); return f;
+}
+/** At the launch point: explode upwards, hitting the fish while still rising fast (its arc would top out above it). */
+function launchShark(sh) {
+  if (!isPrey(sh.target)) { const n = huntTarget(); if (n) { n.claimed = true; n.sharked = true; sh.target = n; } else sh.target = baitFor(sh); }
+  const f = sh.target;
+  let tHit = 0.34, P = fishAhead(f, tHit), vy0 = 0;
+  for (let k = 0; k < 3; k++) {
+    const rise = Math.max(60 * FS, sh.y - (P.y + sh.s * 0.3)), top = rise * 1.25;
+    vy0 = -Math.sqrt(2 * GRAV * top);
+    tHit = clamp((-vy0 - Math.sqrt(Math.max(0, vy0 * vy0 - 2 * GRAV * rise))) / GRAV, 0.18, 0.7);
+    P = fishAhead(f, tHit);
+  }
+  const ax = P.x - sh.dir * sh.s * 1.05; // aim the jaws, not the middle of the body
+  sh.vy = vy0; sh.vx = (ax - sh.x) / tHit;
+  sh.state = 'lunge'; sh.air = false; sh.t = 0;
+}
+/** The jaws close: eyes roll white, the head thrashes, and a fish on Hank's line is torn off it. */
+function sharkBite(sh, t, hx, hy) {
+  const onLine = !!(arrow && arrow.fish === t);
+  const k = fishes.indexOf(t); if (k >= 0) fishes.splice(k, 1);
+  if (gun.target === t) { gun.target = null; if (gun.state === 'aim') gun.state = 'idle'; }
+  if (onLine) { arrow.fish = null; arrow.state = 'back'; arrow.t = 0; }
+  sh.chomp = 0.35; sh.thrash = 0.6; sh.target = null; sh.gape = 0.2;
+  sh.prey = { kind: t.kind, pal: t.pal, s: t.s * 0.95, air: true, state: 'jump', wig: 0, alpha: 1 };
+  shake = Math.max(shake, 0.28);
+  sparkBurst(hx, hy, 20, '#ffd0d0');
+  for (let n = 0; n < 12; n++) parts.push({ type: 'spark', x: hx, y: hy, vx: rand(-200, 200) * FS, vy: rand(-220, 60) * FS, r: rand(1, 2.2) * FS, life: 0.55, max: 0.55, c: n % 3 ? '#e4eef5' : '#ffb3a8' });
+  for (let n = 0; n < 14; n++) parts.push({ type: 'drop', x: hx + rand(-10, 10) * FS, y: hy + rand(-6, 6) * FS, vx: rand(-220, 220) * FS, vy: rand(-260, 40) * FS, r: rand(1.4, 3) * FS, life: 1, max: 1 });
+  parts.push({ type: 'text', x: hx, y: hy - 32 * FS, text: onLine ? 'SNATCHED!' : 'CHOMP!', life: 1.2, max: 1.2, c: '#ff8a76', size: 1.5 });
+  say(onLine ? `A shark ripped the ${KINDS[t.kind].name} off Hank's line!` : `A shark snatched a ${KINDS[t.kind].name}`);
+  sfx.chomp(); setTimeout(() => sfx.chomp(), 140);
+}
 function updateSharks(dt) {
+  // hard limit: should there ever be more than MAX_SHARKS, the extra patrolling ones swim away
+  let extra = sharks.filter((k) => k.state !== 'flee').length - MAX_SHARKS;
+  for (const k of sharks) { if (extra <= 0) break; if (k.state === 'patrol') { k.state = 'flee'; k.dir = k.x < W / 2 ? -1 : 1; extra--; } }
   for (let i = sharks.length - 1; i >= 0; i--) {
     const sh = sharks[i];
-    sh.chomp = Math.max(0, sh.chomp - dt);
+    sh.chomp = Math.max(0, sh.chomp - dt); sh.thrash = Math.max(0, (sh.thrash || 0) - dt);
     if (sh.state === 'patrol') {
       sh.x += sh.vx * dt; sh.y = sh.by + Math.sin(T * 0.9 + sh.ph) * 10 * FS;
       if ((sh.vx > 0 && sh.x > W + 260 * FS) || (sh.vx < 0 && sh.x < -260 * FS)) sharks.splice(i, 1);
     } else if (sh.state === 'flee') {
       sh.vx = lerp(sh.vx, sh.dir * 520 * FS, 1 - Math.exp(-2 * dt)); sh.x += sh.vx * dt; sh.y = lerp(sh.y, deepY + 20 * FS, 1 - Math.exp(-1 * dt));
       if (sh.x < -280 * FS || sh.x > W + 280 * FS) sharks.splice(i, 1);
+    } else if (sh.state === 'stalk') {
+      // race up from the deep on a curve to the launch point just under the surface, faster and faster
+      sh.t += dt; const q = Math.min(1, sh.t / sh.T), e = q * q * (1.7 - 0.7 * q);
+      const cx = sh.lx - sh.dir * 70 * FS, cy = sh.sy; // control point: level first, then sweep up
+      const nx = (1 - e) * (1 - e) * sh.sx + 2 * (1 - e) * e * cx + e * e * sh.lx, ny = (1 - e) * (1 - e) * sh.sy + 2 * (1 - e) * e * cy + e * e * sh.ly;
+      sh.vx = (nx - sh.x) / Math.max(dt, 1e-3); sh.vy = (ny - sh.y) / Math.max(dt, 1e-3); sh.x = nx; sh.y = ny;
+      sh.alpha = Math.min(1, (sh.alpha || 0) + dt * 5); sh.gape = lerp(sh.gape, q > 0.55 ? 0.75 : 0.1, 1 - Math.exp(-8 * dt));
+      if (Math.random() < 0.75) parts.push({ type: 'bubble', x: sh.x - Math.cos(Math.atan2(sh.vy, sh.vx)) * sh.s * 1.4, y: sh.y, vx: rand(-15, 15) * FS, vy: -rand(30, 70) * FS, r: rand(1.2, 3.2) * FS, life: 1, max: 1, seed: rand(0, 6) });
+      // the fin slices the surface just before it strikes
+      if (sh.y < waterY + 80 * FS) { parts.push({ type: 'foam', x: sh.x + rand(-8, 8) * FS, w: rand(10, 18) * FS, life: 0.7, max: 0.7, vx: -sh.dir * rand(10, 30) * FS }); if (Math.random() < 0.5) parts.push({ type: 'drop', x: sh.x, y: surf(sh.x), vx: -sh.dir * rand(20, 90) * FS, vy: -rand(60, 160) * FS, r: rand(1.2, 2.4) * FS, life: 0.8, max: 0.8 }); }
+      if (!isPrey(sh.target)) { const n = huntTarget(); if (n) { n.claimed = true; n.sharked = true; sh.target = n; } }
+      if (q >= 1) launchShark(sh);
     } else if (sh.state === 'lunge') {
-      if (sh.delay > 0) { sh.delay -= dt; continue; }
+      sh.t = (sh.t || 0) + dt;
       const sy = surf(sh.x);
-      if (!sh.air) { if (sh.y < sy) { sh.air = true; splash(sh.x, sy, 16, 1.1); } }
-      else {
-        sh.vy += GRAV * dt;
-        sh.gape = lerp(sh.gape || 0, sh.target && sh.vy < 0 ? 1 : 0, 1 - Math.exp(-8 * dt));
-        if (Math.random() < 0.7) { const a = Math.atan2(sh.vy, sh.vx), u = rand(-1.4, 1.4) * sh.s; parts.push({ type: 'drop', x: sh.x + Math.cos(a) * u, y: sh.y + Math.sin(a) * u, vx: rand(-30, 30) * FS, vy: rand(0, 50) * FS, r: rand(1.4, 3) * FS, life: 0.9, max: 0.9 }); }
-        const t = sh.target;
-        if (t && t.state === 'jump') {
-          const a = Math.atan2(sh.vy, sh.vx), hx = sh.x + Math.cos(a) * sh.s * 1.55, hy = sh.y + Math.sin(a) * sh.s * 1.55;
-          if (Math.hypot(hx - t.x, hy - t.y) < sh.s * 1.25) {
-            const k = fishes.indexOf(t); if (k >= 0) fishes.splice(k, 1);
-            if (gun.target === t) { gun.target = null; gun.state = 'idle'; }
-            sh.chomp = 0.35; sh.target = null; sh.gape = 0;
-            sparkBurst(t.x, t.y, 14, '#ffd0d0');
-            parts.push({ type: 'text', x: t.x, y: t.y - 20 * FS, text: 'CHOMP!', life: 1, max: 1, c: '#ff9f8a' });
-            say(`A shark snatched a ${KINDS[t.kind].name}`); sfx.chomp();
-          }
+      if (!sh.air) {
+        if (sh.y < sy) {
+          // breach: a crown of spray and a sheet of water peeling off the body
+          sh.air = true; splash(sh.x, sy, 32, 1.6); sfx.splash(0.24); shake = Math.max(shake, 0.1);
+          for (let k = 0; k < 8; k++) parts.push({ type: 'mist', x: sh.x + rand(-26, 26) * FS, y: sy - rand(0, 22) * FS, vx: rand(-40, 40) * FS, vy: -rand(40, 100) * FS, r: rand(8, 17) * FS, life: 1.1, max: 1.1 });
         }
-        if (sh.vy > 0 && sh.y > sy) { sh.state = 'dive'; sh.vy *= 0.4; splash(sh.x, sy, 22, 1.3); sfx.splash(0.2); }
+      } else {
+        sh.vy += GRAV * dt;
+        if (Math.random() < 0.85) { const a = Math.atan2(sh.vy, sh.vx), u = rand(-1.4, 1.4) * sh.s; parts.push({ type: 'drop', x: sh.x + Math.cos(a) * u, y: sh.y + Math.sin(a) * u, vx: sh.vx * 0.15 + rand(-30, 30) * FS, vy: rand(0, 50) * FS, r: rand(1.4, 3.2) * FS, life: 0.9, max: 0.9 }); }
+        const t = sh.target;
+        if (t && !sh.prey) {
+          const a = Math.atan2(sh.vy, sh.vx), hx = sh.x + Math.cos(a) * sh.s * 1.45, hy = sh.y + Math.sin(a) * sh.s * 1.45;
+          if (!isPrey(t)) {
+            // the fish slipped away: anything else in reach, or it gets its bite anyway as it tops out
+            const n = fishes.find((f) => f !== t && f.state === 'jump' && f.air && Math.hypot(f.x - hx, f.y - hy) < sh.s * 3);
+            if (n) { n.claimed = true; n.sharked = true; sh.target = n; }
+            else if (sh.vy > -80 * FS) sharkBite(sh, { kind: t.kind, pal: t.pal, s: t.s, x: hx, y: hy }, hx, hy);
+          } else {
+            const d = Math.hypot(hx - t.x, hy - t.y);
+            sh.gape = lerp(sh.gape || 0, 1, 1 - Math.exp(-14 * dt)); // jaws wide on the way in
+            if (d < sh.s * 1.6) sharkBite(sh, t, hx, hy);
+            else {
+              // home in: steer the jaws to where the fish will be when they get there
+              const spd = Math.max(320 * FS, Math.hypot(sh.vx, sh.vy)), tau = clamp(d / spd, 0.05, 0.45), P = fishAhead(t, tau);
+              const wx = (P.x - hx) / tau, wy = (P.y - hy - 0.5 * GRAV * tau * tau) / tau, k = 1 - Math.exp(-7 * dt);
+              sh.vx = lerp(sh.vx, wx, k); sh.vy = lerp(sh.vy, wy, k);
+              if (sh.vy > 0 && d > sh.s * 3.2) sharkBite(sh, t, hx, hy); // never sails past: it lunges the last bit
+            }
+          }
+        } else sh.gape = lerp(sh.gape || 0, sh.prey ? 0.2 : 0, 1 - Math.exp(-8 * dt));
+        // thrashing: spray flies off its head
+        if (sh.thrash > 0 && Math.random() < 0.9) { const a = Math.atan2(sh.vy, sh.vx), hx = sh.x + Math.cos(a) * sh.s * 1.3, hy = sh.y + Math.sin(a) * sh.s * 1.3; parts.push({ type: 'drop', x: hx, y: hy, vx: rand(-260, 260) * FS, vy: rand(-240, 20) * FS, r: rand(1.2, 2.6) * FS, life: 0.8, max: 0.8 }); }
+        if (sh.vy > 0 && sh.y > sy) {
+          // back in nose first: a huge splash and foam, and it drives on down at an angle
+          sh.state = 'dive'; sh.t = 0; sh.swimT = 0; sh.prey = null; sh.target = null; sh.vx *= 0.7; sh.vy = Math.max(sh.vy * 0.55, 170 * FS);
+          splash(sh.x, sy, 36, 1.75); sfx.splash(0.28); shake = Math.max(shake, 0.12);
+          parts.push({ type: 'foam', x: sh.x, w: 56 * FS, life: 2, max: 2, vx: 0 });
+          for (let k = 0; k < 6; k++) parts.push({ type: 'mist', x: sh.x + rand(-24, 24) * FS, y: sy - rand(0, 18) * FS, vx: rand(-30, 30) * FS, vy: -rand(30, 70) * FS, r: rand(8, 16) * FS, life: 1, max: 1 });
+        }
       }
       sh.x += sh.vx * dt; sh.y += sh.vy * dt;
     } else if (sh.state === 'dive') {
-      // level out under the surface and swim on
-      const dir = sh.vx >= 0 ? 1 : -1, ty = Math.max(waterY + 80 * FS, Math.min(deepY - 10 * FS, sh.y));
-      sh.vx = lerp(sh.vx, dir * 110 * FS, 1 - Math.exp(-1.5 * dt));
-      sh.vy = lerp(sh.vy, (ty - sh.y) * 1.2, 1 - Math.exp(-2.5 * dt));
+      sh.t = (sh.t || 0) + dt;
+      const dir = sh.vx >= 0 ? 1 : -1;
+      if (sh.t < 0.75) {
+        // keep driving down at an angle, trailing bubbles
+        sh.vx = lerp(sh.vx, dir * 200 * FS, 1 - Math.exp(-2 * dt)); sh.vy = lerp(sh.vy, 160 * FS, 1 - Math.exp(-2 * dt));
+        if (Math.random() < 0.85) parts.push({ type: 'bubble', x: sh.x - dir * sh.s * rand(0.5, 1.4), y: sh.y - rand(0, 10) * FS, vx: rand(-20, 20) * FS, vy: -rand(40, 90) * FS, r: rand(1.4, 3.8) * FS, life: 1.2, max: 1.2, seed: rand(0, 6) });
+      } else {
+        // level out deep down and swim on
+        const ty = Math.max(waterY + 110 * FS, Math.min(deepY - 10 * FS, sh.y));
+        sh.vx = lerp(sh.vx, dir * 120 * FS, 1 - Math.exp(-1.5 * dt));
+        sh.vy = lerp(sh.vy, (ty - sh.y) * 1.2, 1 - Math.exp(-2.5 * dt));
+      }
       sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.gape = lerp(sh.gape || 0, 0, 1 - Math.exp(-6 * dt)); sh.swimT = (sh.swimT || 0) + dt;
-      if (sh.swimT > 1.5 && Math.abs(sh.vy) < 25 * FS) { sh.state = 'patrol'; sh.ph = rand(0, TAU); sh.by = sh.y - Math.sin(T * 0.9 + sh.ph) * 10 * FS; }
+      if (sh.swimT > 1.8 && Math.abs(sh.vy) < 25 * FS) { sh.state = 'patrol'; sh.ph = rand(0, TAU); sh.by = sh.y - Math.sin(T * 0.9 + sh.ph) * 10 * FS; }
       else if (sh.x < -280 * FS || sh.x > W + 280 * FS) sharks.splice(i, 1);
     }
   }

@@ -17,9 +17,11 @@ const ICON = {
   rules: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
   fair: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   limits: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-5"/>',
+  fish: '<path d="M3 12c3-5 9-6 13-3l5-3v12l-5-3c-4 3-10 2-13-3z"/><circle cx="8" cy="11" r="1"/>',
 };
 const PAGES = [
   ['bets', 'My bets', '#ff5c8a', 'Your wins, losses and profit'],
+  ['fish', 'Fish you can catch', '#2fb7c9', 'Every catch, when it shows up and how rare'],
   ['how', 'How to play', '#4fb3ff', 'Bet, watch the haul, cash out'],
   ['rules', 'Game rules', '#f2c45a', 'Rounds, payouts and auto cash-out'],
   ['fair', 'Provably fair', '#2fd39a', 'Check every crash point'],
@@ -90,12 +92,12 @@ function pageHow() {
   const step = (n, t, d) => `<li><span class="n">${n}</span><div><b>${t}</b><p>${d}</p></div></li>`;
   return '<p class="m-lead">The crew reel in flying fish and the multiplier climbs with every catch. Cash out before the ship drops its sea mine.</p>' +
     '<ol class="m-steps">' +
-    step(1, 'Place your bet', `Each round opens with a ${c.betSec}-second betting window. Set a stake on Bet A, Bet B or both, then tap <em>Place bet</em>.`) +
+    step(1, 'Place your bet', `Each round opens with a ${c.betSec}-second betting window. Set a stake on Bet 1, Bet 2 or both, then tap <em>Place bet</em>.`) +
     step(2, 'Watch the haul', 'When betting closes the trawler starts hauling and the multiplier rises from 1.00×. The longer the haul lasts, the higher it goes.') +
     step(3, 'Cash out in time', 'Tap <em>Cash out</em> to bank your stake × the current multiplier. When the sea mine drops the round is over, and any bet still riding is lost.') +
     step(4, 'Let it run for you', `<em>Auto cash out</em> banks a bet the moment it reaches your target (from ${c.minAuto.toFixed(2)}×). <em>Auto bet</em> places the same stake every round.`) +
     '</ol>' +
-    '<div class="m-note"><b>Tip</b> Press <kbd>Space</kbd> to place or cash out Bet A. Use both slips to play it safe with one bet and chase a big haul with the other.</div>';
+    '<div class="m-note"><b>Tip</b> Press <kbd>Space</kbd> to place or cash out Bet 1. Use both slips to play it safe with one bet and chase a big haul with the other.</div>';
 }
 
 function pageRules() {
@@ -144,6 +146,36 @@ function revealedSeed() {
   return { seed: p.serverSeed, hash: p.serverSeedHash, at: at && !isNaN(at) ? at.toLocaleString() : null };
 }
 
+// The crew's catches. Rarity follows pickKind() in 03-creatures.js; fish are scenery and never change a payout.
+const CATCHES = [
+  ['flyer', 'Common', 'Any multiplier'],
+  ['mahi', 'Common', 'Any multiplier'],
+  ['puffer', 'Uncommon', 'Any multiplier'],
+  ['snapper', 'Rod catch', 'Sipho\u2019s rod'],
+  ['tuna', 'Uncommon', 'More from 1.5\u00d7'],
+  ['sail', 'Rare', 'From 3\u00d7, a frenzy at 8\u00d7'],
+  ['gold', 'Very rare', 'Rare, common from 15\u00d7'],
+];
+const RARITY_COLOUR = { Common: '#7af2c6', Uncommon: '#9fd8ff', 'Rod catch': '#d8b46f', Rare: '#ffb35c', 'Very rare': '#ffd27a' };
+function pageFish() {
+  const guide = Object.fromEntries(SEA_GUIDE.map(([k, n, d, w]) => [k, { n, d, w }]));
+  const caught = (k) => (game.catches && game.catches[k]) || 0;
+  const total = CATCHES.reduce((t, [k]) => t + caught(k), 0);
+  const row = (k, rarity, when) => {
+    const g = guide[k] || { n: KINDS[k] ? KINDS[k].name : k, d: '' };
+    const c = RARITY_COLOUR[rarity] || '#9fd8ff', n = caught(k);
+    return `<li><span class="fi">${ICONS[k] ? `<img src="${ICONS[k]}" alt="">` : ''}</span><div class="ft"><b>${esc(g.n)}</b><small>${esc(g.d)}</small>` +
+      `<span class="fc"><em style="--c:${c}">${esc(rarity)}</em><em>${esc(when)}</em></span></div><span class="fn"><b>${n}</b><small>caught</small></span></li>`;
+  };
+  const extra = SEA_GUIDE.filter(([k]) => !CATCHES.some(([c]) => c === k)).map(([k, n, d, w]) =>
+    `<li><span class="fi">${ICONS[k] ? `<img src="${ICONS[k]}" alt="">` : ''}</span><div class="ft"><b>${esc(n)}</b><small>${esc(d)}</small><span class="fc"><em>${esc(/^\d/.test(w) ? 'From ' + w : w)}</em></span></div></li>`).join('');
+  return `<p class="m-lead">The crew haul these in while the multiplier climbs. Rarer fish show up as it gets higher.</p>` +
+    `<div class="m-stats"><div><small>Kinds of fish</small><b>${CATCHES.length}</b></div><div><small>Caught this session</small><b>${total}</b></div><div><small>Rarest</small><b>Golden</b></div></div>` +
+    `<ul class="m-fish">${CATCHES.map(([k, r, w]) => row(k, r, w)).join('')}</ul>` +
+    `<div class="m-note"><b>Good to know</b> Catches are part of the show. They don\u2019t change your winnings: a cash-out always pays your stake \u00d7 the multiplier.</div>` +
+    `<h3 class="m-h">You might also see</h3><ul class="m-fish m-fish-sm">${extra}</ul>`;
+}
+
 function pageLimits() {
   const c = cfg();
   const row = (k, v) => `<div class="m-kv"><small>${k}</small><b>${v}</b></div>`;
@@ -153,7 +185,7 @@ function pageLimits() {
     row('Betting window', `${c.betSec} s`) + row('Return to player', `${RTP}%`) + '</div>';
 }
 
-const RENDER = { bets: pageBets, how: pageHow, rules: pageRules, fair: pageFair, limits: pageLimits };
+const RENDER = { bets: pageBets, fish: pageFish, how: pageHow, rules: pageRules, fair: pageFair, limits: pageLimits };
 
 /* ---- open, close, navigate ---- */
 function menuOpen() { return !menuEl.hidden; }
@@ -222,7 +254,7 @@ setInterval(() => {
     if (r) r.textContent = game.round ? game.round.toLocaleString('en-US') : '–';
     return;
   }
-  if (!menuOpen() || !['fair', 'limits', 'rules'].includes(menuPage)) return;
+  if (!menuOpen() || !['fair', 'limits', 'rules', 'fish'].includes(menuPage)) return;
   if (menuBody.querySelector('[data-out]:not([hidden])')) return;
   const html = `<div class="m-page">${RENDER[menuPage]()}</div>`;
   if (menuBody.innerHTML === html) return;

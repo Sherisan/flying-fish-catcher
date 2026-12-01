@@ -89,13 +89,13 @@ function applyMyBet(bet, quiet) {
     if (bet.status === 'Active' || bet.status === 'CashedOut' || bet.status === 'Lost') { s.active = true; s.stake = Number(bet.amount); s.betId = bet.id; }
     if (bet.status === 'CashedOut' && !s.cashed) {
       s.cashed = true; s.cashAt = Number(bet.cashedOutAt); s.win = Number(bet.win || 0);
-      if (!quiet) { sfx.cash(); toast(`Bet ${s.id}: +${fmt(s.win)} at ${s.cashAt.toFixed(2)}×`, 'good'); }
+      if (!quiet) { sfx.cash(); toast(`Bet ${s.idx + 1}: +${fmt(s.win)} at ${s.cashAt.toFixed(2)}×`, 'good'); }
     }
     if (bet.status === 'Cancelled') { s.active = false; s.stake = 0; s.betId = null; }
     listDirty = true;
   }
   if (bet.status === 'CashedOut' || bet.status === 'Lost') {
-    const row = { id: bet.id, round: bet.roundId, slot: s.id, stake: Number(bet.amount), at: bet.status === 'CashedOut' ? Number(bet.cashedOutAt) : null, win: Number(bet.win || 0), crash: game.crashAt };
+    const row = { id: bet.id, round: bet.roundId, slot: `Bet ${s.idx + 1}`, stake: Number(bet.amount), at: bet.status === 'CashedOut' ? Number(bet.cashedOutAt) : null, win: Number(bet.win || 0), crash: game.crashAt };
     const i = myBets.findIndex((b) => b.id === bet.id);
     if (i >= 0) myBets[i] = row; else myBets.unshift(row);
     myBets = myBets.slice(0, 40); mineDirty = true;
@@ -123,14 +123,15 @@ function showBanner(text) { bannerEl.textContent = text; bannerEl.classList.add(
 /* ================= betting ================= */
 const slots = [];
 function slotHTML(id, amt, auto) {
+  const n = id === 'A' ? 1 : 2; // players see Bet 1 / Bet 2 (ids stay A and B)
   return `<div class="slot" id="slot${id}">
-    <div class="slot-head"><span class="slot-name">Bet ${id}</span>
+    <div class="slot-head"><span class="slot-name">Bet ${n}</span>
       <label class="sw" for="autoBet${id}"><input type="checkbox" id="autoBet${id}"><i></i>Auto bet</label>
       <span class="auto-grp"><label class="sw" for="auto${id}"><input type="checkbox" id="auto${id}"><i></i>Auto cash out</label>
-      <span class="auto-at"><input type="number" id="autoAt${id}" min="1.01" step="0.01" value="${auto}" aria-label="Bet ${id} auto cash-out multiplier">×</span></span></div>
+      <span class="auto-at"><input type="number" id="autoAt${id}" min="1.01" step="0.01" value="${auto}" aria-label="Bet ${n} auto cash-out multiplier">×</span></span></div>
     <div class="slot-body">
       <div class="amt">
-        <div class="stepper"><button type="button" class="step" data-d="-10" aria-label="Lower bet ${id} by 10">−</button><input id="bet${id}" type="number" inputmode="numeric" min="1" step="1" value="${amt}" aria-label="Bet ${id} amount"><button type="button" class="step" data-d="10" aria-label="Raise bet ${id} by 10">+</button></div>
+        <div class="stepper"><button type="button" class="step" data-d="-10" aria-label="Lower bet ${n} by 10">−</button><input id="bet${id}" type="number" inputmode="numeric" min="1" step="1" value="${amt}" aria-label="Bet ${n} amount"><button type="button" class="step" data-d="10" aria-label="Raise bet ${n} by 10">+</button></div>
         <div class="quick"><button type="button" data-set="10">10</button><button type="button" data-set="50">50</button><button type="button" data-set="100">100</button><button type="button" data-set="500">500</button></div>
       </div>
       <button class="action" type="button" id="act${id}" data-mode="bet"><span class="am">Place bet</span><small class="as"></small></button>
@@ -197,7 +198,7 @@ async function cashOut(s) {
     if (res.balance != null) bal = Number(res.balance);
     if (res.ok) {
       // the server's clock decides the multiplier, not ours
-      if (!s.cashed) { s.cashed = true; s.cashAt = Number(res.multiplier); s.win = Number(res.win); sfx.cash(); toast(`Bet ${s.id}: +${fmt(s.win)} at ${s.cashAt.toFixed(2)}×`, 'good'); }
+      if (!s.cashed) { s.cashed = true; s.cashAt = Number(res.multiplier); s.win = Number(res.win); sfx.cash(); toast(`Bet ${s.idx + 1}: +${fmt(s.win)} at ${s.cashAt.toFixed(2)}×`, 'good'); }
     } else setMsg(s, res.error || 'Could not cash out.');
   } catch (e) { setMsg(s, errText(e)); }
   finally { s.busy = false; renderBalance(); listDirty = true; }
@@ -227,11 +228,12 @@ function addFeed(kind, who, verb, name) {
 }
 function renderBalance() { balEl.textContent = bal == null ? '—' : fmt(bal); }
 function renderHistory() { histEl.innerHTML = crashHistory.slice(0, 24).map((v, i) => `<span class="pill ${v < 2 ? 'lo' : v < 10 ? 'mid' : 'hi'}${i === 0 ? ' new' : ''}">${v.toFixed(2)}×</span>`).join(''); }
+
 function initials(n) { return n.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?'; }
 function renderPlayers() {
   listDirty = false;
   const rows = [];
-  for (const s of slots) if (s.active) rows.push({ name: `You · ${s.id}`, c: '#ff7a2f', bet: s.stake, me: true, cashed: s.cashed, at: s.cashAt, lost: game.phase === 'crashed' && !s.cashed });
+  for (const s of slots) if (s.active) rows.push({ name: `You · Bet ${s.idx + 1}`, c: '#ff7a2f', bet: s.stake, me: true, cashed: s.cashed, at: s.cashAt, lost: game.phase === 'crashed' && !s.cashed });
   for (const b of bots) if (b.joined) rows.push(b);
   const total = rows.reduce((t, r) => t + r.bet, 0);
   crewCount.textContent = `${rows.length} bets this round`; crewTotal.textContent = fmt(total);
@@ -298,10 +300,10 @@ function hud() {
   }
   for (const s of slots) {
     let mode, main, sub;
-    if (p === 'waiting') { if (s.active) { mode = 'cancel'; main = 'Cancel'; sub = `${fmt(s.stake)} on this round`; } else { mode = 'bet'; main = 'Place bet'; sub = `${fmt(readBet(s))} credits`; } }
+    if (p === 'waiting') { if (s.active) { mode = 'cancel'; main = 'Cancel'; sub = `${fmt(s.stake)} on this round`; } else { mode = 'bet'; main = 'Place bet'; sub = `${fmt(readBet(s))}`; } }
     else if (p === 'running' && s.active && !s.cashed) { mode = 'cash'; main = 'Cash out'; sub = `${fmt(s.stake * game.mult)} at ${game.mult.toFixed(2)}×`; }
     else if (s.queued) { mode = 'queued'; main = 'Cancel'; sub = `${fmt(readBet(s))} waiting for next round`; }
-    else { mode = 'next'; main = 'Bet next round'; sub = s.cashed ? `Won ${fmt(s.win)} at ${s.cashAt.toFixed(2)}×` : p === 'crashed' && s.active ? `Lost ${fmt(s.stake)}` : `${fmt(readBet(s))} credits`; }
+    else { mode = 'next'; main = 'Bet next round'; sub = s.cashed ? `Won ${fmt(s.win)} at ${s.cashAt.toFixed(2)}×` : p === 'crashed' && s.active ? `Lost ${fmt(s.stake)}` : `${fmt(readBet(s))}`; }
     if (s.busy) sub = 'Sending…';
     if (s.cache.mode !== mode) { s.cache.mode = mode; s.btn.dataset.mode = mode; }
     if (s.cache.main !== main) { s.cache.main = main; s.main.textContent = main; }

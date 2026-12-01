@@ -146,7 +146,7 @@ function drawUnderwater() {
     ctx.restore();
   }
   drawTurtle({ ...turtle, s: turtle.s * FS });
-  for (const shk of sharks) if (shk.state === 'patrol' || shk.state === 'flee') drawShark(shk);
+  for (const shk of sharks) if (shk.state === 'patrol' || shk.state === 'flee' || shk.state === 'stalk') drawShark(shk);
   drawSeabed();
   ctx.restore();
 }

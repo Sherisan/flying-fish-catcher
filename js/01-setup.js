@@ -34,7 +34,9 @@ const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 const ease = (t) => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const norm = (a) => { a %= TAU; return a < 0 ? a + TAU : a; };
 const r2 = (n) => Math.round(n * 100) / 100;
-const fmt = (n) => r2(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Every amount on screen is in rands, like the casino around the game: R1,234.50
+const CURRENCY = 'R';
+const fmt = (n) => CURRENCY + r2(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /* ================= colour themes ================= */
 function C(s) {

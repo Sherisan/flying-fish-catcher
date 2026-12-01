@@ -21,8 +21,13 @@ function drawCreature(f) {
 }
 function drawShark(sh) {
   if (sh.delay > 0) return;
-  const ang = sh.state === 'patrol' || sh.state === 'flee' ? (sh.vx < 0 ? Math.PI : 0) + Math.sin(T * 0.9 + sh.ph) * 0.05 : Math.atan2(sh.vy, sh.vx || 0.001);
-  drawOriented(sh, ang, () => fishGeneric(sh, sh.s, D[sh.kind || 'shark'], 0));
+  let ang = sh.state === 'patrol' || sh.state === 'flee' ? (sh.vx < 0 ? Math.PI : 0) + Math.sin(T * 0.9 + sh.ph) * 0.05 : Math.atan2(sh.vy, sh.vx || 0.001);
+  if (sh.thrash > 0) ang += Math.sin(T * 44) * 0.24 * Math.min(1, sh.thrash / 0.3); // shaking its head with the catch
+  drawOriented(sh, ang, () => {
+    fishGeneric(sh, sh.s, D[sh.kind || 'shark'], 0);
+    // the catch, thrashing in its jaws until it goes back under
+    if (sh.prey && KINDS[sh.prey.kind]) { ctx.save(); ctx.translate(sh.s * 1.42, sh.s * 0.17); ctx.rotate(1.15 + Math.sin(T * 32) * 0.45); KINDS[sh.prey.kind].draw(sh.prey, sh.prey.s, 1); ctx.restore(); }
+  });
 }
 function drawParts(layer) {
   for (const p of parts) {
@@ -48,7 +53,7 @@ function drawParts(layer) {
         ctx.fillStyle = '#f2c230'; ctx.fillRect(-p.r * 0.3, -p.r * 0.2, p.r * 0.6, p.r * 0.25);
         ctx.restore(); ctx.globalAlpha = 1; break;
       case 'text':
-        ctx.globalAlpha = a; ctx.fillStyle = p.c; ctx.font = `${Math.round(17 * Math.max(FS, 0.7))}px 'Saira Stencil One', Impact, sans-serif`;
+        ctx.globalAlpha = a; ctx.fillStyle = p.c; ctx.font = `${Math.round(17 * Math.max(FS, 0.7) * (p.size || 1))}px 'Saira Stencil One', Impact, sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = 'rgba(6,16,24,0.6)'; ctx.lineWidth = 3; ctx.strokeText(p.text, p.x, p.y); ctx.fillText(p.text, p.x, p.y); ctx.globalAlpha = 1; break;
     }
   }
